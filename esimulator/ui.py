@@ -59,7 +59,8 @@ class ScrollFrame(tk.Frame):
 
 
 def percentage(count, total):
-    return f"{round(count * 100 / total)} %" if total else "0 %"
+    value = count * 100 / total if total else 0
+    return f"{value:.1f}".removesuffix(".0").replace(".", ",") + " %"
 
 
 class App:
@@ -128,13 +129,14 @@ class App:
                 callback()
         container.bind("<Configure>", update, add="+")
 
-    def block_text(self, parent, text, size="body", color="text", padx=0, pady=0):
+    def block_text(self, parent, text, size="body", color="text", padx=0, pady=0, auto_wrap=True):
         holder = self.frame(parent)
         holder.configure(bg=parent.cget("bg"))
         holder.pack(fill="x", padx=padx, pady=pady)
         label = self.label(holder, text, size, color)
         label.pack(fill="x")
-        self.wrap(holder, label, 3)
+        if auto_wrap:
+            self.wrap(holder, label, 3)
         return label
 
     def button(self, parent, title, command, kind="plain", small=False, **kwargs):
@@ -230,8 +232,14 @@ class App:
         self.label(timing, "143 disciplinares", "small", "hero_text").pack(anchor="w")
         self.label(timing, "60 de Lenguaje y Comunicación", "small", "hero_text").pack(anchor="w")
 
+        previous_wide = True
+
         def fit_hero(event):
+            nonlocal previous_wide
             wide = event.width >= round(820 * self.profile.preferences["size"] / 100)
+            if wide == previous_wide:
+                return
+            previous_wide = wide
             if wide:
                 overview.grid_configure(columnspan=1, pady=22)
                 timing.grid_configure(row=0, column=1, padx=(4, 24), pady=20)
@@ -257,20 +265,32 @@ class App:
             "Claridad, gramática y ortografía",
         )
         cells = []
+        captions = []
         for index, (code, title) in enumerate(AREAS.items()):
             cell = self.card(grid)
             cells.append(cell)
             cell.grid(row=index // 3, column=index % 3, sticky="nsew", padx=(0, 8), pady=(0, 8))
-            self.block_text(cell, title, "strong", padx=13, pady=(10, 1))
-            self.block_text(cell, descriptions[index], "small", "muted", padx=13)
+            captions.append(self.block_text(cell, title, "strong", padx=13, pady=(10, 1), auto_wrap=False))
+            captions.append(self.block_text(cell, descriptions[index], "small", "muted", padx=13, auto_wrap=False))
             self.button(cell, "Practicar", lambda c=code: self.begin_practice(area=c), small=True).pack(
                 anchor="w", padx=13, pady=(8, 10))
 
+        previous_count = 3
+        previous_width = 0
+
         def fit_grid(event):
+            nonlocal previous_count, previous_width
             count = 3 if event.width >= round(800 * self.profile.preferences["size"] / 100) else 2
-            grid.columnconfigure(2, weight=int(count == 3), uniform="areas" if count == 3 else "")
-            for index, cell in enumerate(cells):
-                cell.grid_configure(row=index // count, column=index % count)
+            width = max(100, event.width // count - 39)
+            if width != previous_width:
+                previous_width = width
+                for caption in captions:
+                    caption.configure(wraplength=width)
+            if count != previous_count:
+                previous_count = count
+                grid.columnconfigure(2, weight=int(count == 3), uniform="areas" if count == 3 else "")
+                for index, cell in enumerate(cells):
+                    cell.grid_configure(row=index // count, column=index % count)
         grid.bind("<Configure>", fit_grid, add="+")
         foot = self.frame(page)
         foot.pack(fill="x", pady=(0, 12))
