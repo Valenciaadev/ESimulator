@@ -11,28 +11,44 @@ import webbrowser
 from .catalog import AREAS, SOURCES, TOPICS
 from .exam import Bank, EXAM_BLOCKS, FULL, LETTERS, Profile, SHORT, TOPIC_NAMES
 from .library import find_pages, index_size
+from .visuals import area_icon, exam_figure
 
 
 THEMES = {
     "Claro": {
-        "bg": "#edf3f5", "paper": "#ffffff", "text": "#102934", "muted": "#49616c",
-        "line": "#c6d5dc", "accent": "#006c64", "accent_text": "#ffffff",
-        "soft": "#d9eee9", "hero": "#103749", "hero_text": "#ffffff",
-        "hero_muted": "#c0dfdf", "issue": "#ac3c33", "warn": "#8b4b0e",
+        "bg": "#f1f3fa", "paper": "#ffffff", "text": "#17203a", "muted": "#4d5977",
+        "line": "#d8dff0", "accent": "#3e46b9", "accent_text": "#ffffff",
+        "soft": "#e9edff", "hero": "#192446", "hero_text": "#ffffff",
+        "hero_muted": "#ccdaff", "hero_line": "#29375b", "hero_highlight": "#87e7d2",
+        "issue": "#a12739", "issue_fill": "#fce8ee", "success": "#11634f", "success_fill": "#e1f5ee",
+        "warn": "#884912", "warn_fill": "#fff2dd",
     },
     "Oscuro": {
-        "bg": "#121d25", "paper": "#1c2b35", "text": "#f0f7f7", "muted": "#b7cbd1",
-        "line": "#56717a", "accent": "#86ead5", "accent_text": "#092820",
-        "soft": "#254a43", "hero": "#103749", "hero_text": "#ffffff",
-        "hero_muted": "#c0dfdf", "issue": "#ffb1ab", "warn": "#ffcf94",
+        "bg": "#0d1326", "paper": "#172039", "text": "#f2f5ff", "muted": "#bec8e8",
+        "line": "#3b496f", "accent": "#b7bdff", "accent_text": "#151c3f",
+        "soft": "#28365c", "hero": "#192446", "hero_text": "#f5f7ff",
+        "hero_muted": "#ccdaff", "hero_line": "#2a3961", "hero_highlight": "#87e7d2",
+        "issue": "#ffb4c7", "issue_fill": "#3c2339", "success": "#91e9cc", "success_fill": "#183c40",
+        "warn": "#ffce92", "warn_fill": "#3f312d",
     },
     "Alto contraste": {
         "bg": "#000000", "paper": "#0b0b0b", "text": "#ffffff", "muted": "#e5e5e5",
         "line": "#d9d9d9", "accent": "#f9ed76", "accent_text": "#000000",
         "soft": "#23210c", "hero": "#101010", "hero_text": "#ffffff",
-        "hero_muted": "#e5e5e5", "issue": "#ffb4a9", "warn": "#ffe378",
+        "hero_muted": "#e5e5e5", "hero_line": "#373737", "hero_highlight": "#f9ed76",
+        "issue": "#ffb4a9", "issue_fill": "#301710", "success": "#98f4ca", "success_fill": "#082e22",
+        "warn": "#ffe378", "warn_fill": "#302800",
     },
 }
+
+
+def update_scrollbar(scrollbar, target, first, last):
+    scrollbar.set(first, last)
+    overflow = float(first) > 0 or float(last) < 0.99999
+    if overflow and not scrollbar.winfo_manager():
+        scrollbar.pack(side="right", fill="y", before=target)
+    elif not overflow and scrollbar.winfo_manager():
+        scrollbar.pack_forget()
 
 
 class ScrollFrame(tk.Frame):
@@ -41,9 +57,8 @@ class ScrollFrame(tk.Frame):
         self.canvas = tk.Canvas(self, bg=background, highlightthickness=0, takefocus=False)
         if height is not None:
             self.canvas.configure(height=height)
-        scrollbar = ttk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
-        self.canvas.configure(yscrollcommand=scrollbar.set)
-        scrollbar.pack(side="right", fill="y")
+        self.scrollbar = ttk.Scrollbar(self, orient="vertical", command=self.canvas.yview, style="ES.Vertical.TScrollbar")
+        self.canvas.configure(yscrollcommand=lambda first, last: update_scrollbar(self.scrollbar, self.canvas, first, last))
         self.canvas.pack(side="left", fill="both", expand=True)
         self.content = tk.Frame(self.canvas, bg=background)
         self.window = self.canvas.create_window(0, 0, anchor="nw", window=self.content)
@@ -51,11 +66,18 @@ class ScrollFrame(tk.Frame):
         self.canvas.bind("<Configure>", self.update_region)
 
     def update_region(self, _event=None):
-        self.canvas.itemconfigure(self.window, width=self.canvas.winfo_width())
-        self.canvas.configure(scrollregion=self.canvas.bbox("all"))
+        width = self.canvas.winfo_width()
+        if float(self.canvas.itemcget(self.window, "width")) != width:
+            self.canvas.itemconfigure(self.window, width=width)
+        bounds = self.canvas.bbox(self.window)
+        if bounds:
+            self.canvas.configure(scrollregion=bounds)
 
     def scroll(self, units):
+        if not self.scrollbar.winfo_manager():
+            return False
         self.canvas.yview_scroll(units, "units")
+        return True
 
 
 def percentage(count, total):
@@ -72,8 +94,12 @@ class App:
         self.timer = None
         self.exam_scroll = None
         self.root.title("ESimulator · EGEL Plus ISOFT")
-        self.root.geometry("1220x820")
-        self.root.minsize(700, 530)
+        self.dpi_scale = max(1, self.root.winfo_fpixels("1i") / 96)
+        screen_w, screen_h = root.winfo_screenwidth(), root.winfo_screenheight()
+        width = min(round(1536 * self.dpi_scale), round(screen_w * .9))
+        height = min(round(1000 * self.dpi_scale), round(screen_h * .88))
+        self.root.geometry(f"{width}x{height}+{(screen_w - width) // 2}+{(screen_h - height) // 3}")
+        self.root.minsize(min(width, round(760 * self.dpi_scale)), min(height, round(520 * self.dpi_scale)))
         self.root.protocol("WM_DELETE_WINDOW", self.close)
         self.root.bind("<MouseWheel>", self.on_wheel)
         self.root.bind("<Alt-Left>", lambda event: self.navigate_delta(-1))
@@ -101,19 +127,37 @@ class App:
             return "#" + "".join(f"{round(component * brightness):02x}" for component in components)
 
         self.colors = {name: adjust(color) for name, color in colors.items()}
-        sizes = {"brand": 17, "hero": 37, "title": 25, "section": 16, "body": 12,
-                 "strong": 12, "small": 10, "tiny": 9, "clock": 19, "number": 23}
+        sizes = {"brand": 18, "hero": 36, "title": 27, "section": 17, "body": 12,
+                 "strong": 12, "small": 10, "tiny": 9, "clock": 17, "number": 24,
+                 "symbol": 16, "figure": 29, "question": 15}
         self.fonts = {
             key: font.Font(self.root, family="Segoe UI" if key != "clock" else "Consolas",
                            size=round(value * prefs["size"] / 100),
-                           weight="bold" if key in ("brand", "hero", "title", "section", "strong", "clock", "number") else "normal")
+                           weight="bold" if key in ("brand", "hero", "title", "section", "strong",
+                                                    "clock", "number", "figure", "question") else "normal")
             for key, value in sizes.items()
         }
         self.root.configure(bg=self.colors["bg"])
         style = ttk.Style(self.root)
-        style.configure("ES.Treeview", font=self.fonts["small"], rowheight=max(28, int(29 * prefs["size"] / 100)),
-                        background=self.colors["paper"], fieldbackground=self.colors["paper"], foreground=self.colors["text"])
-        style.configure("ES.Treeview.Heading", font=self.fonts["strong"])
+        style.theme_use("clam")
+        colors = self.colors
+        style.configure("ES.Treeview", font=self.fonts["small"], rowheight=self.fonts["small"].metrics("linespace") + 15,
+                        background=colors["paper"], fieldbackground=colors["paper"], foreground=colors["text"],
+                        borderwidth=0, bordercolor=colors["line"], relief="flat")
+        style.map("ES.Treeview", background=[("selected", colors["accent"])],
+                  foreground=[("selected", colors["accent_text"])])
+        style.configure("ES.Treeview.Heading", font=self.fonts["strong"], padding=(9, 8),
+                        background=colors["soft"], foreground=colors["text"], relief="flat",
+                        bordercolor=colors["line"], lightcolor=colors["soft"], darkcolor=colors["soft"])
+        style.map("ES.Treeview.Heading", background=[("active", colors["soft"])])
+        style.configure("ES.Vertical.TScrollbar", background=colors["line"], troughcolor=colors["bg"],
+                        bordercolor=colors["bg"], arrowcolor=colors["muted"], lightcolor=colors["line"],
+                        darkcolor=colors["line"], arrowsize=12)
+        style.configure("TCombobox", fieldbackground=colors["paper"], background=colors["soft"],
+                        foreground=colors["text"], arrowcolor=colors["text"], bordercolor=colors["line"],
+                        selectbackground=colors["soft"], selectforeground=colors["text"])
+        style.map("TCombobox", fieldbackground=[("readonly", colors["paper"])],
+                  foreground=[("readonly", colors["text"])])
 
     def frame(self, parent, tone="bg", **kwargs):
         return tk.Frame(parent, bg=self.colors[tone], **kwargs)
@@ -122,11 +166,11 @@ class App:
         return tk.Label(parent, text=text, font=self.fonts[size], fg=self.colors[color],
                         bg=self.colors[tone] if tone else parent.cget("bg"), anchor="w", justify="left", **kwargs)
 
-    def wrap(self, container, widget, space=12, callback=None):
+    def wrap(self, container, widget, space=12):
         def update(event):
-            widget.configure(wraplength=max(90, event.width - space))
-            if callback:
-                callback()
+            width = max(90, (event.width - space) // 4 * 4)
+            if int(widget.cget("wraplength")) != width:
+                widget.configure(wraplength=width)
         container.bind("<Configure>", update, add="+")
 
     def block_text(self, parent, text, size="body", color="text", padx=0, pady=0, auto_wrap=True):
@@ -152,6 +196,7 @@ class App:
             "activeforeground": self.colors["text"], "relief": "flat", "bd": 1, "highlightthickness": 1,
             "highlightbackground": self.colors[border], "highlightcolor": self.colors["accent"],
             "padx": 8 if small else 14, "pady": 3 if small else 7, "cursor": "hand2", "takefocus": True,
+            "disabledforeground": self.colors["muted"],
         }
         settings.update(kwargs)
         button = tk.Button(parent, **settings)
@@ -172,14 +217,19 @@ class App:
         bar = self.frame(self.root, "paper", highlightthickness=1, highlightbackground=self.colors["line"])
         bar.pack(fill="x")
         actions = self.frame(bar, "paper")
-        actions.pack(side="right", padx=18, pady=7)
+        actions.pack(side="right", padx=25, pady=10)
         if exam_header:
-            caption = "Pausar" if self.active.state == "running" else "Reanudar" if self.active.state == "paused" else "Inicio"
-            self.button(actions, caption, self.toggle_pause if self.active.state in ("running", "paused") else self.home,
-                        small=True).pack(side="right")
-            self.timer = self.label(actions, "", "clock", "accent")
-            self.timer.pack(side="right", padx=14)
-            self.refresh_clock()
+            active = self.active
+            if active.pausable:
+                if active.state == "running":
+                    self.button(actions, "Pausar", self.toggle_pause, "soft", small=True).pack(side="right")
+                self.timer = self.label(actions, "", "clock", "accent")
+                self.timer.pack(side="right", padx=14)
+                self.refresh_clock()
+            else:
+                if active.state == "running":
+                    self.button(actions, "Guardar y salir", self.home, small=True).pack(side="right", padx=(12, 0))
+                self.label(actions, "Sin cronómetro", "small", "muted").pack(side="right")
         else:
             self.button(actions, "Accesibilidad", self.settings, small=True).pack(side="right")
             if name != "home":
@@ -187,71 +237,114 @@ class App:
             if name == "home":
                 self.button(actions, "Biblioteca", self.library, small=True).pack(side="right", padx=7)
                 self.button(actions, "Historial", self.history, small=True).pack(side="right")
-        brand = self.label(bar, "ESimulator", "brand", "accent")
-        brand.pack(side="left", padx=(18, 10), pady=10)
-        subtitle = self.label(bar, "Ingeniería de Software", "small", "muted")
+        mark = self.label(bar, "ES", "strong", "accent_text", tone="accent", padx=7, pady=4)
+        mark.pack(side="left", padx=(25, 10), pady=10)
+        brand = self.label(bar, "ESimulator", "brand")
+        brand.pack(side="left", padx=(0, 15), pady=10)
+        subtitle = self.label(bar, "EGEL Plus  /  ISOFT", "small", "muted")
         subtitle.pack(side="left")
 
         def fit_header(event):
-            needed = actions.winfo_reqwidth() + brand.winfo_reqwidth() + subtitle.winfo_reqwidth() + 80
+            needed = actions.winfo_reqwidth() + mark.winfo_reqwidth() + brand.winfo_reqwidth() + subtitle.winfo_reqwidth() + 115
             if event.width >= needed and not subtitle.winfo_manager():
                 subtitle.pack(side="left")
             elif event.width < needed and subtitle.winfo_manager():
                 subtitle.pack_forget()
         bar.bind("<Configure>", fit_header, add="+")
 
-    def page(self, pad=22):
-        scroll = ScrollFrame(self.root, self.colors["bg"])
-        scroll.pack(fill="both", expand=True, padx=pad, pady=(14, 10))
-        return scroll.content
+    def page(self, fixed=False):
+        if fixed:
+            body = self.frame(self.root)
+            body.pack(fill="both", expand=True, pady=(15, 12))
+        else:
+            scroll = ScrollFrame(self.root, self.colors["bg"])
+            scroll.pack(fill="both", expand=True, pady=(15, 12))
+            body = scroll.content
+        content = self.frame(body, padx=24)
+        content.pack(fill="both" if fixed else "x", expand=fixed)
+
+        def center(event):
+            pad = max(24, (event.width - round(1400 * self.dpi_scale)) // 2)
+            if int(content.cget("padx")) != pad:
+                content.configure(padx=pad)
+        body.bind("<Configure>", center, add="+")
+        return content
 
     def home(self):
         self.reset("home")
         page = self.page()
         hero = self.frame(page, "hero")
-        hero.pack(fill="x", pady=(4, 14))
-        hero.columnconfigure(0, weight=1)
+        hero.pack(fill="x", pady=(5, 13))
+        figure = exam_figure(hero, self.colors, self.fonts)
+        figure.pack(side="right", padx=(6, 18), pady=14)
         overview = self.frame(hero, "hero")
-        overview.grid(row=0, column=0, sticky="ew", padx=(27, 12), pady=22)
-        self.label(overview, "EGEL PLUS · ISOFT", "small", "hero_muted").pack(anchor="w")
-        self.block_text(overview, "Simulador EGEL", "hero", "hero_text", pady=(3, 0))
-        self.block_text(overview, "Resuelve un examen completo o practica un área para revisar tus respuestas.",
-                        "body", "hero_muted", pady=(3, 15))
-        controls = self.frame(overview, "hero")
-        controls.pack(anchor="w")
+        overview.pack(side="left", fill="both", expand=True, padx=(25, 5), pady=19)
+        self.label(overview, "PREPARACIÓN PARA EL EGEL PLUS", "tiny", "hero_highlight").pack(anchor="w")
+        self.block_text(overview, "Ingeniería de Software", "hero", "hero_text", pady=(5, 3))
+        self.block_text(overview, "Practica por tema o recorre las dos sesiones del examen.",
+                        "body", "hero_muted", pady=(0, 10))
+        self.label(overview, "9 horas en el simulacro con cronómetro", "small", "hero_text").pack(anchor="w")
         if self.active:
-            self.button(controls, "Continuar intento", self.show_attempt, "hero").pack(side="left")
-        else:
-            self.button(controls, "Iniciar simulacro", self.begin_exam, "hero").pack(side="left")
-        self.button(controls, "Práctica mixta", lambda: self.begin_practice(), "plain",
-                    bg=self.colors["hero"], fg=self.colors["hero_text"]).pack(side="left", padx=8)
-        timing = self.frame(hero, "hero")
-        timing.grid(row=0, column=1, padx=(4, 24), pady=20, sticky="w")
-        self.label(timing, "203 reactivos", "number", "hero_text").pack(anchor="w")
-        self.label(timing, "9 horas en dos sesiones", "small", "hero_muted").pack(anchor="w", pady=(2, 9))
-        self.label(timing, "143 disciplinares", "small", "hero_text").pack(anchor="w")
-        self.label(timing, "60 de Lenguaje y Comunicación", "small", "hero_text").pack(anchor="w")
-
-        previous_wide = True
+            self.button(overview, "Continuar intento", self.show_attempt, "hero", small=True).pack(anchor="w", pady=(10, 0))
 
         def fit_hero(event):
-            nonlocal previous_wide
-            wide = event.width >= round(820 * self.profile.preferences["size"] / 100)
-            if wide == previous_wide:
-                return
-            previous_wide = wide
-            if wide:
-                overview.grid_configure(columnspan=1, pady=22)
-                timing.grid_configure(row=0, column=1, padx=(4, 24), pady=20)
-            else:
-                overview.grid_configure(columnspan=2, pady=(20, 8))
-                timing.grid_configure(row=1, column=0, padx=(27, 8), pady=(0, 16))
+            size = self.profile.preferences["size"] / 100
+            draw_width = min(round(470 * self.dpi_scale * size), round(event.width * .43))
+            enough = draw_width >= round(345 * self.dpi_scale * size)
+            available_height = max(self.root.winfo_height(), self.root.winfo_reqheight())
+            compact = available_height / self.dpi_scale < 725
+            figure_height = 168 if compact else 214
+            if int(figure.cget("height")) != figure_height:
+                figure.configure(height=figure_height)
+            if enough:
+                if not figure.winfo_manager():
+                    figure.pack(side="right", padx=(6, 18), pady=14, before=overview)
+                if int(figure.cget("width")) != draw_width:
+                    figure.configure(width=draw_width)
+            elif figure.winfo_manager():
+                figure.pack_forget()
         hero.bind("<Configure>", fit_hero, add="+")
+
+        modes = self.frame(page)
+        modes.pack(fill="x", pady=(0, 15))
+        modes.columnconfigure((0, 1), weight=1, uniform="mode")
+        mode_cards = (
+            ("Simulacro completo", "203 reactivos en dos sesiones. Revisa tus respuestas al entregar.",
+             "Iniciar simulacro", self.begin_exam,
+             "Entrena con el formato completo. Resuelve tres bloques que suman hasta 9 horas si activas el cronómetro. "
+             "La clave y las explicaciones aparecen al terminar para mantener las condiciones del simulacro."),
+            ("Práctica mixta", "Preguntas de todas las áreas, sin límite de tiempo y con explicación inmediata.",
+             "Iniciar práctica mixta", self.begin_practice,
+             "Combina Ingeniería de Software, comprensión lectora y redacción en un solo bloque. "
+             "Selecciona una opción para guardarla o haz doble clic para comprobarla y leer la explicación."),
+        )
+        summaries = []
+        for column, (title, summary, action, command, detail) in enumerate(mode_cards):
+            panel = self.card(modes)
+            panel.grid(row=0, column=column, sticky="nsew", padx=(0, 6) if column == 0 else (6, 0))
+            self.frame(panel, "accent" if column == 0 else "success", height=3).pack(fill="x")
+            header = self.frame(panel, "paper")
+            header.pack(fill="x", padx=16, pady=(8, 0))
+            info = self.button(header, "ⓘ", lambda t=title, d=detail: self.mode_help(t, d), "soft", small=True,
+                               font=self.fonts["symbol"], padx=5, pady=0)
+            info.pack(side="right")
+            self.label(header, title, "section").pack(side="left")
+            summaries.append(self.block_text(panel, summary, "small", "muted", padx=16, pady=(3, 10), auto_wrap=False))
+            self.button(panel, action, command, "primary" if column == 0 else "soft",
+                        small=True, pady=5).pack(anchor="w", padx=16, pady=(0, 12))
+
+        def fit_modes(event):
+            room = max(100, event.width // 2 - 56)
+            for summary in summaries:
+                if int(summary.cget("wraplength")) != room:
+                    summary.configure(wraplength=room)
+        modes.bind("<Configure>", fit_modes, add="+")
 
         heading = self.frame(page)
         heading.pack(fill="x", pady=(4, 6))
         self.label(heading, "Practicar por área", "section").pack(side="left")
-        self.label(heading, f"{len(self.bank.questions)} reactivos en el banco", "small", "muted").pack(side="right", padx=8)
+        self.label(heading, f"{len(self.bank.questions)} reactivos en el banco", "small", "accent",
+                   tone="soft", padx=9, pady=4).pack(side="right")
         grid = self.frame(page)
         grid.pack(fill="x", pady=(0, 12))
         for column in range(3):
@@ -270,18 +363,24 @@ class App:
             cell = self.card(grid)
             cells.append(cell)
             cell.grid(row=index // 3, column=index % 3, sticky="nsew", padx=(0, 8), pady=(0, 8))
-            captions.append(self.block_text(cell, title, "strong", padx=13, pady=(10, 1), auto_wrap=False))
-            captions.append(self.block_text(cell, descriptions[index], "small", "muted", padx=13, auto_wrap=False))
-            self.button(cell, "Practicar", lambda c=code: self.begin_practice(area=c), small=True).pack(
-                anchor="w", padx=13, pady=(8, 10))
+            row = self.frame(cell, "paper")
+            row.pack(fill="x", padx=11, pady=11)
+            area_icon(row, code, self.colors, round(34 * self.dpi_scale)).pack(side="left", anchor="n", padx=(0, 8))
+            lines = self.frame(row, "paper")
+            lines.pack(side="left", fill="x", expand=True)
+            action = self.button(lines, f"{title} →", lambda c=code: self.begin_practice(area=c),
+                                 anchor="w", justify="left", padx=0, pady=1, fg=self.colors["accent"])
+            action.pack(fill="x")
+            captions.append(action)
+            captions.append(self.block_text(lines, descriptions[index], "small", "muted", auto_wrap=False))
 
         previous_count = 3
         previous_width = 0
 
         def fit_grid(event):
             nonlocal previous_count, previous_width
-            count = 3 if event.width >= round(800 * self.profile.preferences["size"] / 100) else 2
-            width = max(100, event.width // count - 39)
+            count = 3 if event.width >= round(870 * self.dpi_scale * self.profile.preferences["size"] / 100) else 2
+            width = max(100, event.width // count - round(76 * self.dpi_scale))
             if width != previous_width:
                 previous_width = width
                 for caption in captions:
@@ -296,6 +395,25 @@ class App:
         foot.pack(fill="x", pady=(0, 12))
         self.label(foot, "Proyecto independiente de preparación", "small", "muted").pack(side="left")
         self.button(foot, "Guía de Ceneval", lambda: webbrowser.open(SOURCES["egel"][1]), small=True).pack(side="right")
+
+    def mode_help(self, title, detail):
+        dialog = tk.Toplevel(self.root)
+        dialog.title(title)
+        dialog.configure(bg=self.colors["paper"])
+        dialog.transient(self.root)
+        dialog.resizable(False, False)
+        self.label(dialog, title, "section", padx=22, pady=15).pack(fill="x")
+        text = self.label(dialog, detail, wraplength=round(410 * self.dpi_scale), padx=22, pady=3)
+        text.pack(fill="x")
+        action = self.button(dialog, "Entendido", dialog.destroy, "primary")
+        action.pack(anchor="e", padx=22, pady=16)
+        dialog.bind("<Escape>", lambda event: dialog.destroy())
+        dialog.update_idletasks()
+        x = self.root.winfo_rootx() + (self.root.winfo_width() - dialog.winfo_reqwidth()) // 2
+        y = self.root.winfo_rooty() + (self.root.winfo_height() - dialog.winfo_reqheight()) // 3
+        dialog.geometry(f"+{max(0, x)}+{max(0, y)}")
+        dialog.grab_set()
+        action.focus_set()
 
     def confirm_replace(self):
         return not self.active or messagebox.askyesno(
@@ -316,6 +434,9 @@ class App:
 
     def show_attempt(self):
         attempt = self.active
+        if attempt and attempt.state == "paused" and not attempt.pausable:
+            attempt.resume()
+            self.profile.save()
         if attempt is None:
             self.home()
         elif attempt.state == "done":
@@ -365,7 +486,7 @@ class App:
             self.show_attempt()
 
     def toggle_pause(self):
-        if self.view not in ("exam", "intermission") or self.active is None:
+        if self.view not in ("exam", "intermission") or self.active is None or not self.active.pausable:
             return
         if self.active.state == "running":
             changed = self.active.pause()
@@ -381,9 +502,7 @@ class App:
         if not self.timer or not self.active:
             return
         seconds = self.active.remaining()
-        if self.active.current["seconds"] is None:
-            display = "Sin cronómetro"
-        elif self.profile.preferences["hide_clock"]:
+        if self.profile.preferences["hide_clock"]:
             display = {"ready": "Tiempo oculto", "running": "Tiempo oculto", "paused": "En pausa",
                        "break": "Bloque entregado"}.get(self.active.state, "")
         else:
@@ -406,17 +525,17 @@ class App:
     def exam(self, scroll_to=0):
         attempt = self.active
         self.reset("exam", exam_header=True)
-        layout = self.frame(self.root)
-        layout.pack(fill="both", expand=True, padx=20, pady=(13, 9))
+        layout = self.page(fixed=True)
         side = self.card(layout)
-        side.pack(side="right", fill="y", padx=(12, 0))
+        side.pack(side="right", anchor="n", padx=(14, 0))
         main = self.card(layout)
         main.pack(side="left", fill="both", expand=True)
-
         current = attempt.current
-        self.label(main, current["label"], "small", "accent").pack(anchor="w", padx=17, pady=(10, 3))
+        strip = self.frame(main, "soft")
+        strip.pack(fill="x")
+        self.label(strip, current["label"], "small", "accent", padx=17, pady=8).pack(side="left")
         self.exam_scroll = ScrollFrame(main, self.colors["paper"])
-        self.exam_scroll.pack(fill="both", expand=True, padx=(15, 4))
+        self.exam_scroll.pack(fill="both", expand=True, padx=(15, 9), pady=(9, 1))
         self.question_card(self.exam_scroll.content, attempt, attempt.position, allow_answer=True)
         if scroll_to:
             self.exam_scroll.after_idle(self.exam_scroll.canvas.yview_moveto, scroll_to)
@@ -424,48 +543,87 @@ class App:
         bottom = self.frame(main, "paper")
         bottom.pack(fill="x", padx=9, pady=9)
         first, last = current["start"], current["end"] - 1
-        previous = self.button(bottom, "Anterior", lambda: self.navigate_delta(-1), small=True)
+        previous = self.button(bottom, "← Anterior", lambda: self.navigate_delta(-1), small=True)
         previous.pack(side="left", padx=4)
         previous.configure(state="disabled" if attempt.position == first else "normal")
         question_id = attempt.question_id
-        if question_id in attempt.answers and question_id not in attempt.revealed:
-            self.button(bottom, "Quitar respuesta", self.skip, small=True).pack(side="left", padx=4)
+        self.clear_button = self.check_button = None
+        if question_id not in attempt.revealed:
+            self.clear_button = self.button(bottom, "Quitar respuesta", self.skip, small=True)
+            self.clear_button.pack(side="left", padx=4)
         if attempt.mode == SHORT and question_id not in attempt.revealed:
-            check = self.button(bottom, "Comprobar", self.check, "soft", small=True)
-            check.pack(side="left", padx=4)
-            check.configure(state="normal" if question_id in attempt.answers else "disabled")
+            self.check_button = self.button(bottom, "Comprobar", self.check, "soft", small=True)
+            self.check_button.pack(side="left", padx=4)
         if attempt.position == last:
             self.button(bottom, "Entregar", self.finish_block, "primary", small=True).pack(side="right", padx=4)
         else:
-            self.button(bottom, "Siguiente", lambda: self.navigate_delta(1), "primary", small=True).pack(side="right", padx=4)
+            self.button(bottom, "Siguiente →", lambda: self.navigate_delta(1), "primary", small=True).pack(side="right", padx=4)
 
-        length = current["end"] - current["start"]
-        attempted = sum(attempt.items[i][0] in attempt.answers for i in range(current["start"], current["end"]))
-        short_view = self.profile.preferences["size"] >= 125 or self.root.winfo_width() < 900
-        self.label(side, f"{attempted} de {length} contestadas", "strong").pack(anchor="w", padx=12, pady=(11, 4))
-        self.label(side, "✓ Contestada   * Marcada", "tiny", "muted").pack(anchor="w", padx=12, pady=(0, 7))
-        locator = ScrollFrame(side, self.colors["paper"], height=260)
-        locator.canvas.configure(width=204 if short_view else 242)
-        locator.pack(fill="both", expand=True, padx=(9, 3))
-        columns = 4 if short_view else 5
-        for index in range(columns):
-            locator.content.columnconfigure(index, weight=1)
-        for pos in range(current["start"], current["end"]):
-            item_id = attempt.items[pos][0]
-            current_pos = pos == attempt.position
-            status = ("✓" if item_id in attempt.answers else "") + ("*" if item_id in attempt.marked else "")
-            if attempt.mode == SHORT and item_id in attempt.revealed:
-                status = ("✓" if attempt.status(pos) == "Correcta" else "×") + ("*" if item_id in attempt.marked else "")
-            offset = pos - current["start"]
-            number = self.button(locator.content, f"{pos + 1}{status}", lambda p=pos: self.go(p),
-                                 "primary" if current_pos else "soft" if status else "plain", small=True,
-                                 padx=1, pady=3, width=4)
-            number.grid(row=offset // columns, column=offset % columns, sticky="ew", padx=2, pady=2)
-        if length > 25 and attempt.position - first > 19:
-            locator.after_idle(locator.canvas.yview_moveto, max(0, ((attempt.position - first) // columns - 2) / ceil(length / columns)))
+        self.label(side, "Progreso del bloque", "section").pack(anchor="w", padx=13, pady=(13, 4))
+        self.progress_label = self.label(side, "", "small", "muted")
+        self.progress_label.pack(anchor="w", padx=13)
+        track, self.progress_fill = self.meter(side)
+        track.pack(fill="x", padx=13, pady=(7, 12))
+        self.label(side, "✓ Contestada    * Marcada", "tiny", "muted").pack(anchor="w", padx=13, pady=(0, 6))
+        grid = self.frame(side, "paper")
+        grid.pack(fill="x", padx=10, pady=(0, 4))
+        controls = self.frame(side, "paper")
+        controls.pack(fill="x", padx=11, pady=(0, 9))
+        self.make_navigator(grid, controls, first, last)
         self.button(side, "Entregar bloque" if attempt.mode == FULL else "Finalizar práctica",
-                    self.finish_block, small=True).pack(fill="x", padx=9, pady=(6, 9))
-        self.root.focus_set()
+                    self.finish_block, "soft", small=True).pack(side="bottom", fill="x", padx=11, pady=10)
+        self.update_selection()
+
+    def meter(self, parent, color="accent"):
+        track = self.frame(parent, "soft", height=5)
+        fill = self.frame(track, color)
+        fill.place(relwidth=0, relheight=1)
+        return track, fill
+
+    def make_navigator(self, grid, controls, first, last):
+        columns = 5
+        capacity = columns * 5
+        pages = ceil((last - first + 1) / capacity)
+        self.nav_buttons = {}
+        for col in range(columns):
+            grid.columnconfigure(col, weight=1)
+        info = self.label(controls, "", "small", "muted")
+        info.pack(side="left", padx=3)
+        current_page = (self.active.position - first) // capacity
+
+        def show(page):
+            nonlocal current_page
+            current_page = page
+            for child in grid.winfo_children():
+                child.destroy()
+            self.nav_buttons.clear()
+            start = first + page * capacity
+            end = min(start + capacity, last + 1)
+            for pos in range(start, end):
+                caption, kind = self.nav_style(pos)
+                tile = self.button(grid, caption, lambda p=pos: self.go(p), kind, small=True, width=5, padx=0)
+                tile.grid(row=(pos - start) // columns, column=(pos - start) % columns, sticky="ew", padx=2, pady=2)
+                self.nav_buttons[pos] = tile
+            info.configure(text=f"{start + 1}–{end}")
+            previous.configure(state="normal" if page else "disabled")
+            following.configure(state="normal" if page + 1 < pages else "disabled")
+
+        following = self.button(controls, "→", lambda: show(current_page + 1), "soft", small=True)
+        previous = self.button(controls, "←", lambda: show(current_page - 1), "soft", small=True)
+        if pages > 1:
+            following.pack(side="right")
+            previous.pack(side="right", padx=3)
+        show(current_page)
+
+    def nav_style(self, pos):
+        attempt = self.active
+        item_id = attempt.items[pos][0]
+        status = "✓" if item_id in attempt.answers else ""
+        if item_id in attempt.revealed and attempt.status(pos) == "Errónea":
+            status = "×"
+        if item_id in attempt.marked:
+            status += "*"
+        return f"{pos + 1}{status}", "primary" if pos == attempt.position else "soft" if status else "plain"
 
     def question_card(self, page, attempt, position, allow_answer=False):
         question_id, order = attempt.items[position]
@@ -473,62 +631,97 @@ class App:
         selected = attempt.answers.get(question_id)
         review = not allow_answer or question_id in attempt.revealed
         heading = self.frame(page, "paper")
-        heading.pack(fill="x", padx=5, pady=(3, 6))
-        self.label(heading, f"Reactivo {position + 1} de {len(attempt.items)}", "section").pack(side="left")
+        heading.pack(fill="x", padx=8, pady=(3, 11))
+        self.label(heading, f"Reactivo {position + 1} de {len(attempt.items)}", "section", "accent").pack(side="left")
         if allow_answer:
             marked = question_id in attempt.marked
             self.button(heading, "Marcada · quitar" if marked else "Marcar para revisar",
                         self.mark, "soft" if marked else "plain", small=True).pack(side="right")
+        else:
+            status = attempt.status(position)
+            color = {"Correcta": "success", "Errónea": "issue", "Omitida": "warn"}[status]
+            self.label(heading, status, "small", color, tone=f"{color}_fill", padx=10, pady=5).pack(side="right")
         if q.passage:
             passage = self.frame(page, "soft")
-            passage.pack(fill="x", padx=5, pady=(3, 10))
+            passage.pack(fill="x", padx=8, pady=(3, 10))
+            self.frame(passage, "accent", height=2).pack(fill="x")
             self.block_text(passage, q.passage_title, "strong", padx=13, pady=(9, 1))
             self.block_text(passage, q.passage_body, padx=13, pady=(2, 10))
-        self.focus_target = self.block_text(page, q.stem, "strong", padx=5, pady=(5, 10))
+        self.focus_target = self.block_text(page, q.stem, "question", padx=8, pady=(3, 14))
         self.focus_target.configure(takefocus=True, highlightthickness=1,
                                     highlightbackground=self.colors["paper"], highlightcolor=self.colors["accent"])
+        self.answer_buttons = []
         for index, option in enumerate(order):
             prefix = LETTERS[index]
             if review and option == 0:
                 prefix += " · Correcta"
             if review and index == selected:
                 prefix += " · Tu respuesta"
-            elif index == selected:
-                prefix += " ✓"
-            text = f"{prefix}    {q.options[option]}"
             holder = self.frame(page, "paper")
-            holder.pack(fill="x", padx=6, pady=3)
+            holder.pack(fill="x", padx=8, pady=4)
             if allow_answer and not review:
-                holder.configure(bg=self.colors["accent" if index == selected else "line"])
-                widget = self.button(holder, text, lambda i=index: self.choose(i), "soft" if index == selected else "plain",
-                                     small=False, anchor="w", justify="left", wraplength=580, font=self.fonts["body"])
+                widget = self.button(holder, "", lambda i=index: self.choose(i), "plain",
+                                     anchor="w", justify="left", wraplength=580, padx=12, pady=10, font=self.fonts["body"])
+                self.answer_buttons.append((holder, widget, q.options[option]))
+                if attempt.mode == SHORT:
+                    widget.bind("<Double-Button-1>", lambda event, i=index: self.verify_choice(i))
             else:
-                widget = self.label(holder, text, "body", "accent" if option == 0 else "text",
-                                    tone="soft" if option == 0 else "paper", padx=10, pady=6)
+                color = "success" if option == 0 else "issue" if selected == index else None
+                holder.configure(bg=self.colors[color or "line"])
+                widget = self.label(holder, f"{prefix}     {q.options[option]}", "body", color or "text",
+                                    tone=f"{color}_fill" if color else "paper", padx=12, pady=9)
             widget.pack(fill="x", padx=1, pady=1)
             self.wrap(holder, widget, 35)
         if review:
             status = attempt.status(position)
-            color = "accent" if status == "Correcta" else "issue" if status == "Errónea" else "warn"
-            self.block_text(page, status, "strong", color, padx=6, pady=(11, 0))
-            self.block_text(page, q.explanation, padx=6, pady=(3, 6))
-            self.block_text(page, f"{AREAS[q.area]} · {TOPIC_NAMES[q.topic]} · {q.skill}", "small", "muted", padx=6)
-            self.button(page, q.source, lambda url=q.url: webbrowser.open(url), small=True).pack(anchor="w", padx=6, pady=(5, 10))
+            color = {"Correcta": "success", "Errónea": "issue", "Omitida": "warn"}[status]
+            feedback = self.frame(page, f"{color}_fill")
+            feedback.pack(fill="x", padx=8, pady=(11, 8))
+            self.block_text(feedback, "Explicación", "strong", color, padx=13, pady=(9, 2))
+            self.block_text(feedback, q.explanation, padx=13, pady=(0, 8))
+            self.block_text(page, f"{AREAS[q.area]} · {TOPIC_NAMES[q.topic]} · {q.skill}", "small", "muted", padx=8)
+            self.button(page, q.source, lambda url=q.url: webbrowser.open(url), "soft", small=True).pack(
+                anchor="w", padx=8, pady=(6, 10))
+        elif attempt.mode == SHORT:
+            self.block_text(page, "Doble clic en una opción para comprobarla.", "small", "muted", padx=8, pady=(6, 4))
 
     def view_position(self):
         return self.exam_scroll.canvas.yview()[0] if self.exam_scroll else 0
 
     def choose(self, choice):
         if self.view == "exam" and self.active.select(choice):
-            offset = self.view_position()
             self.profile.save()
-            self.exam(offset)
+            self.update_selection()
+
+    def update_selection(self):
+        attempt = self.active
+        choice = attempt.answers.get(attempt.question_id)
+        for index, (outline, button, response) in enumerate(self.answer_buttons):
+            selected = index == choice
+            outline.configure(bg=self.colors["accent" if selected else "line"])
+            button.configure(text=f"{LETTERS[index]}{'  ✓' if selected else ''}     {response}",
+                             bg=self.colors["soft" if selected else "paper"])
+        for button in (self.clear_button, self.check_button):
+            if button is not None:
+                button.configure(state="normal" if choice is not None else "disabled")
+        tile = self.nav_buttons.get(attempt.position)
+        if tile:
+            caption, _ = self.nav_style(attempt.position)
+            tile.configure(text=caption)
+        first, end = attempt.current["start"], attempt.current["end"]
+        answered = sum(attempt.items[i][0] in attempt.answers for i in range(first, end))
+        self.progress_label.configure(text=f"{answered} de {end - first} contestadas")
+        self.progress_fill.place_configure(relwidth=answered / (end - first))
+
+    def verify_choice(self, choice):
+        if self.view == "exam" and self.active.mode == SHORT and self.active.select(choice):
+            self.check()
+        return "break"
 
     def skip(self):
         if self.view == "exam" and self.active.skip():
-            offset = self.view_position()
             self.profile.save()
-            self.exam(offset)
+            self.update_selection()
 
     def mark(self):
         if self.view == "exam" and self.active.toggle_mark():
@@ -579,8 +772,8 @@ class App:
             if isinstance(widget, ttk.Treeview):
                 return
             if isinstance(widget, ScrollFrame):
-                widget.scroll(-1 if event.delta > 0 else 1)
-                return "break"
+                if widget.scroll(-1 if event.delta > 0 else 1):
+                    return "break"
             widget = getattr(widget, "master", None)
 
     def on_focus(self, event):
@@ -634,7 +827,8 @@ class App:
                           bg=self.colors["paper"], fg=self.colors["text"], troughcolor=self.colors["soft"],
                           highlightcolor=self.colors["accent"], font=self.fonts["small"])
         slider.pack(anchor="w", padx=18, pady=(0, 14))
-        keys = "Tab y Mayús+Tab para cambiar de control · Alt+A/B/C para responder · Alt+←/→ para navegar · Ctrl+P para pausar · F6 para enfocar el enunciado"
+        keys = ("Tab y Mayús+Tab para cambiar de control · Alt+A/B/C para responder · Alt+←/→ para navegar · "
+                "Ctrl+P para pausar un intento cronometrado · F6 para enfocar el enunciado")
         self.block_text(form, "Teclado", "section", padx=18, pady=(6, 3))
         self.block_text(form, keys, "small", "muted", padx=18, pady=(0, 15))
 
@@ -653,20 +847,23 @@ class App:
         totals, areas, topics = attempt.report(self.bank)
         total = len(attempt.items)
         right, wrong, skipped = totals["Correcta"], totals["Errónea"], totals["Omitida"]
-        heading = self.frame(page)
-        heading.pack(fill="x", pady=(4, 7))
-        self.label(heading, "Resultados", "title").pack(side="left")
-        self.button(heading, "Revisar reactivos", lambda: self.review_list(attempt), "primary").pack(side="right")
-        self.block_text(page, f"{attempt.mode} · {percentage(right, total)} de aciertos · {self.date(attempt)}",
-                        "body", "muted", pady=(0, 13))
+        heading = self.frame(page, "hero")
+        heading.pack(fill="x", pady=(4, 13))
+        summary = self.frame(heading, "hero")
+        summary.pack(side="left", fill="x", expand=True, padx=18, pady=13)
+        self.label(summary, "Resultados", "title", "hero_text").pack(anchor="w")
+        self.block_text(summary, f"{attempt.mode} · {percentage(right, total)} de aciertos · {self.date(attempt)}",
+                        "small", "hero_muted", pady=(3, 0))
+        self.button(heading, "Revisar reactivos →", lambda: self.review_list(attempt), "hero").pack(side="right", padx=17)
         metrics = self.frame(page)
         metrics.pack(fill="x", pady=(0, 14))
-        kinds = (("Contestadas", right + wrong, "text"), ("Correctas", right, "accent"),
+        kinds = (("Contestadas", right + wrong, "accent"), ("Correctas", right, "success"),
                  ("Erróneas", wrong, "issue"), ("Omitidas", skipped, "warn"))
         for col, (label, count, color) in enumerate(kinds):
             metrics.columnconfigure(col, weight=1, uniform="metrics")
             panel = self.card(metrics)
             panel.grid(row=0, column=col, sticky="nsew", padx=(0, 8))
+            self.frame(panel, color, height=3).pack(fill="x")
             self.label(panel, str(count), "number", color).pack(anchor="w", padx=14, pady=(8, 0))
             self.label(panel, label, "small", "muted").pack(anchor="w", padx=14, pady=(0, 9))
 
@@ -683,7 +880,10 @@ class App:
                 counts = areas[code]
                 amount = sum(counts.values())
                 line = f"{label} · {counts['Correcta']}/{amount} ({percentage(counts['Correcta'], amount)})"
-                self.block_text(areas_card, line, "small", padx=13, pady=4)
+                self.block_text(areas_card, line, "small", padx=13, pady=(4, 2))
+                track, fill = self.meter(areas_card, "success")
+                track.pack(fill="x", padx=14, pady=(0, 4))
+                fill.place_configure(relwidth=counts["Correcta"] / amount)
         if attempt.mode == FULL:
             for title, codes in (("Disciplinar", "1234"), ("Lenguaje y Comunicación", "LR")):
                 counts = [areas[code] for code in codes]
@@ -711,7 +911,7 @@ class App:
 
     def review_list(self, attempt, selected_filter=None):
         self.reset("review-list")
-        page = self.page()
+        page = self.page(fixed=True)
         bar = self.frame(page)
         bar.pack(fill="x", pady=(5, 6))
         self.label(bar, "Revisar reactivos", "title").pack(side="left")
@@ -725,11 +925,12 @@ class App:
         if not positions:
             self.block_text(page, "Este filtro no tiene reactivos.", "body", "muted")
             return
-        tree = self.table(page, (("number", "Núm.", 65), ("status", "Resultado", 110),
-                                 ("area", "Área", 280), ("skill", "Tema del reactivo", 365)), height=16)
-        for i in positions:
+        tree = self.table(page, (("number", "Núm.", 65), ("status", "Resultado", 132),
+                                 ("area", "Área", 280), ("skill", "Tema del reactivo", 365)), height=2, expand=True)
+        for row, i in enumerate(positions):
             q = self.bank.questions[attempt.items[i][0]]
-            tree.insert("", "end", iid=str(i), values=(i + 1, attempt.status(i), AREAS[q.area], q.skill))
+            tree.insert("", "end", iid=str(i), values=(i + 1, attempt.status(i), AREAS[q.area], q.skill),
+                        tags=("alternate",) if row % 2 else ())
 
         def open_question(*_args):
             if tree.selection():
@@ -743,29 +944,31 @@ class App:
 
     def review_question(self, attempt, positions, index, selected_filter):
         self.reset("review")
-        bar = self.frame(self.root)
-        bar.pack(fill="x", padx=24, pady=(12, 3))
-        self.button(bar, "Volver a la lista", lambda: self.review_list(attempt, selected_filter), small=True).pack(side="left")
+        page = self.page()
+        bar = self.frame(page)
+        bar.pack(fill="x", pady=(4, 12))
+        self.button(bar, "← Volver a la lista", lambda: self.review_list(attempt, selected_filter), "soft", small=True).pack(side="left")
         for text, next_index in (("Siguiente", index + 1), ("Anterior", index - 1)):
             btn = self.button(bar, text, lambda i=next_index: self.review_question(attempt, positions, i, selected_filter), small=True)
             btn.pack(side="right", padx=4)
             if not 0 <= next_index < len(positions):
                 btn.configure(state="disabled")
-        page = self.page()
         card = self.card(page)
-        card.pack(fill="x", pady=4)
+        card.pack(fill="x")
+        self.frame(card, "accent", height=3).pack(fill="x", pady=(0, 8))
         self.question_card(card, attempt, positions[index])
         self.focus_question()
 
     def history(self):
         self.reset("history")
-        page = self.page()
+        page = self.page(fixed=True)
         self.block_text(page, "Historial", "title", pady=(5, 10))
         if not self.profile.history:
             self.block_text(page, "Los resultados aparecerán aquí al finalizar una práctica o simulacro.", "body", "muted")
             return
         tree = self.table(page, (("date", "Fecha", 170), ("mode", "Intento", 200),
-                                 ("right", "Correctas", 110), ("wrong", "Erróneas", 110), ("skipped", "Omitidas", 110)), height=12)
+                                 ("right", "Correctas", 110), ("wrong", "Erróneas", 110), ("skipped", "Omitidas", 110)),
+                          height=2, expand=True)
         for index, attempt in enumerate(self.profile.history):
             total, _, _ = attempt.report(self.bank)
             tree.insert("", "end", iid=str(index), values=(self.date(attempt), attempt.mode, total["Correcta"],
@@ -781,17 +984,18 @@ class App:
         tree.focus("0")
         self.button(page, "Abrir resultados", open_report, "primary").pack(anchor="w", pady=9)
 
-    def table(self, parent, columns, height):
+    def table(self, parent, columns, height, expand=False):
         frame = self.card(parent)
-        frame.pack(fill="x")
+        frame.pack(fill="both" if expand else "x", expand=expand)
         ids = [name for name, _, _ in columns]
         tree = ttk.Treeview(frame, columns=ids, show="headings", selectmode="browse", height=height, style="ES.Treeview")
+        tree.tag_configure("alternate", background=self.colors["bg"])
         for name, label, width in columns:
             tree.heading(name, text=label)
             tree.column(name, width=width, minwidth=55, stretch=True)
-        scroll = ttk.Scrollbar(frame, orient="vertical", command=tree.yview)
-        tree.configure(yscrollcommand=scroll.set)
-        scroll.pack(side="right", fill="y")
+        scroll = ttk.Scrollbar(frame, orient="vertical", command=tree.yview, style="ES.Vertical.TScrollbar")
+
+        tree.configure(yscrollcommand=lambda first, last: update_scrollbar(scroll, tree, first, last))
         tree.pack(side="left", fill="both", expand=True)
         return tree
 
@@ -856,7 +1060,7 @@ class App:
         search()
 
     def close(self):
-        if self.active and self.active.state == "running":
+        if self.active and self.active.state == "running" and self.active.pausable:
             if not self.active.pause():
                 self.active.close_block()
                 if self.active.state == "done":
@@ -869,6 +1073,7 @@ def run():
     if sys.platform == "win32":
         from ctypes import WinDLL, get_last_error, wintypes
 
+        WinDLL("user32").SetProcessDPIAware()
         kernel32 = WinDLL("kernel32", use_last_error=True)
         mutex = kernel32.CreateMutexW
         mutex.argtypes = (wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR)

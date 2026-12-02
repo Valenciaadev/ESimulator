@@ -162,6 +162,10 @@ class Attempt:
     def current(self):
         return self.blocks[self.block]
 
+    @property
+    def pausable(self):
+        return self.current["seconds"] is not None
+
     def remaining(self, now=None):
         now = time.time() if now is None else now
         if self.deadline is not None:
@@ -181,7 +185,7 @@ class Attempt:
         return True
 
     def pause(self, now=None):
-        if not self.can_answer(now):
+        if not self.pausable or not self.can_answer(now):
             return False
         self.frozen = self.remaining(now)
         self.deadline = None

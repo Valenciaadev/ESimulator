@@ -1,4 +1,5 @@
 from collections import Counter
+from contextlib import closing
 from pathlib import Path
 import random
 import sqlite3
@@ -15,7 +16,7 @@ class ExamTest(unittest.TestCase):
         cls.bank = Bank()
 
     def test_database_and_question_shape(self):
-        with sqlite3.connect(DATABASE) as db:
+        with closing(sqlite3.connect(DATABASE)) as db:
             self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
             self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
         self.assertGreaterEqual(len(self.bank.questions), 400)
@@ -79,18 +80,18 @@ class ExamTest(unittest.TestCase):
         self.assertFalse(attempt.select(first.index(1), now=300))
         self.assertTrue(attempt.go(1, now=300))
         self.assertTrue(attempt.select(second.index(1), now=300))
-        self.assertTrue(attempt.pause(now=302))
+        self.assertFalse(attempt.pause(now=302))
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "profile.json"
             profile = Profile(path)
             profile.active = attempt
             profile.save()
             profile = Profile(path)
-            self.assertEqual(profile.active.state, "paused")
+            self.assertEqual(profile.active.state, "running")
             self.assertEqual(profile.active.position, 1)
             self.assertEqual(profile.active.status(0), "Correcta")
             self.assertEqual(profile.active.status(1), "Errónea")
-            self.assertTrue(profile.active.resume(now=350))
+            self.assertFalse(profile.active.resume(now=350))
             self.assertTrue(profile.active.close_block(now=400))
             profile.finish()
             profile = Profile(path)
@@ -98,6 +99,15 @@ class ExamTest(unittest.TestCase):
             total, areas, _ = profile.history[0].report(self.bank)
             self.assertEqual(total, {"Correcta": 1, "Errónea": 1, "Omitida": 4})
             self.assertEqual(areas["R"], total)
+
+    def test_untimed_full_exam_has_no_pause_and_keeps_feedback_until_delivery(self):
+        attempt = self.bank.new_exam(False)
+        self.assertTrue(attempt.start_block(now=10))
+        self.assertFalse(attempt.pausable)
+        self.assertFalse(attempt.pause(now=12))
+        self.assertTrue(attempt.select(0, now=15))
+        self.assertFalse(attempt.check(now=16))
+        self.assertEqual(attempt.revealed, [])
 
 
 if __name__ == "__main__":
