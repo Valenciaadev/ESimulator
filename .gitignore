@@ -1,0 +1,9 @@
+*.pdf
+tmp/
+dist/
+build/
+*.spec
+__pycache__/
+*.py[cod]
+.venv/
+material-local.sqlite3*
